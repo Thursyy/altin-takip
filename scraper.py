@@ -36,10 +36,11 @@ def send_telegram(alis, satis):
 
   url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
   mesaj = (
-      f"🔔 <b>Harem Altın - Külçe Gram Fiyatı</b>\n\n"
+      f" <b>Harem Altın - Külçe Gram Fiyatı</b>\n\n"
       f"Satış Fiyatı: <b>{satis} TL</b>\n"
       f"Alış Fiyatı: <b>{alis} TL</b>\n\n"
-      f"🕒 Zaman: <b>{suan}</b>"
+      f" Zaman: <b>{suan}</b>"
+      f" Giray Akkuş</b>"
   )
   payload = {"chat_id": CHAT_ID, "text": mesaj, "parse_mode": "HTML"}
   requests.post(url, json=payload, timeout=10)
