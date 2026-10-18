@@ -5,7 +5,6 @@ on:
     - cron: '55 7 15 * *'
   workflow_dispatch:
 
-# Depoya dosya kaydedebilmesi için izin ver
 permissions:
   contents: write
 
@@ -20,28 +19,29 @@ jobs:
         with:
           python-version: '3.11'
 
+      # Sadece Chromium önbelleği
       - name: Playwright Tarayici Onbellegi
         uses: actions/cache@v4
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-v1
+          key: ${{ runner.os }}-playwright-v2
 
       - name: Kutuphaneleri Kur
-        run: pip install playwright requests
+        run: pip install --no-cache-dir playwright requests
 
+      # Önbellekte varsa indirmeyi tamamen atlar
       - name: Tarayiciyi Kur
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: python -m playwright install chromium
+        run: python -m playwright install chromium --with-deps
 
-      - name: Betigi Calistir ve Mesaj At
+      - name: Fiyat Cek ve Gonder
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scraper.py
 
-      # Yeni fiyat dosyasını depoya kaydet (bir sonraki ay kıyaslayabilmek için)
-      - name: Son Fiyati Depoya Kaydet
+      - name: Son Fiyati Kaydet
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
