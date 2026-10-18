@@ -19,11 +19,11 @@ jobs:
         with:
           python-version: '3.11'
 
-      # Sadece hafif pip paketlerini kur (tarayıcı indirme YOK)
-      - name: Paketleri Kur
-        run: pip install playwright requests
+      - name: Paketleri ve Chromium'u Kur
+        run: |
+          pip install playwright requests
+          python -m playwright install chromium
 
-      # Yerleşik Google Chrome üzerinden betiği çalıştır
       - name: Fiyat Cek ve Gonder
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
