@@ -1,0 +1,29 @@
+name: Harem Altin Otomatik Bildirim
+
+on:
+  schedule:
+    # Her ayın 15'i saat 08:00 UTC (Türkiye Saati ile 11:00)
+    - cron: '0 8 15 * *'
+  workflow_dispatch: # Test edebilmek için butona basarak çalıştırma imkanı verir
+
+jobs:
+  fiyat_gonder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python Hazirla
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kutuphaneleri Kur
+        run: |
+          pip install playwright requests
+          python -m playwright install chromium
+
+      - name: Betigi Calistir ve Mesaj At
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scraper.py
