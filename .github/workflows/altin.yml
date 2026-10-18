@@ -2,9 +2,8 @@ name: Harem Altin Otomatik Bildirim
 
 on:
   schedule:
-    # Her ayın 15'i saat 08:00 UTC (Türkiye Saati ile 11:00)
     - cron: '55 7 15 * *'
-  workflow_dispatch: # Test edebilmek için butona basarak çalıştırma imkanı verir
+  workflow_dispatch:
 
 jobs:
   fiyat_gonder:
@@ -16,11 +15,23 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip' # Pip kütüphanelerini önbelleğe alır
+
+      # Chromium tarayıcısını önbelleğe alır
+      - name: Playwright Tarayici Onbellegi
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-1.40.0
 
       - name: Kutuphaneleri Kur
-        run: |
-          pip install playwright requests
-          python -m playwright install chromium
+        run: pip install playwright requests
+
+      # Tarayıcı önbellekte yoksa kurar, varsa bu adımı atlar
+      - name: Tarayiciyi Kur
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: python -m playwright install chromium
 
       - name: Betigi Calistir ve Mesaj At
         env:
