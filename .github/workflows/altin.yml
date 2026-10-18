@@ -3,7 +3,7 @@ name: Harem Altin Otomatik Bildirim
 on:
   schedule:
     # Her ayın 15'i saat 08:00 UTC (Türkiye Saati ile 11:00)
-    - cron: '0 8 15 * *'
+    - cron: '55 7 15 * *'
   workflow_dispatch: # Test edebilmek için butona basarak çalıştırma imkanı verir
 
 jobs:
