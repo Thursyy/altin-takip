@@ -10,6 +10,24 @@ CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 FIYAT_DOSYASI = "son_fiyat.txt"
 
 
+def to_float(fiyat_str):
+  """
+  Fiyat metnini (örn: '6676.7', '6.676,70', '6676,7') 
+  hatasız şekilde ondalıklı float sayıya çevirir.
+  """
+  if not fiyat_str:
+    return None
+  temiz = str(fiyat_str).strip()
+  if "," in temiz and "." in temiz:
+    # 6.676,70 formatı
+    temiz = temiz.replace(".", "").replace(",", ".")
+  elif "," in temiz:
+    # 6676,7 formatı
+    temiz = temiz.replace(",", ".")
+  # 6676.7 formatında zaten nokta ondalıktır, dokunulmaz
+  return float(temiz)
+
+
 def get_harem_prices():
   with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -35,8 +53,8 @@ def get_onceki_fiyat():
   if os.path.exists(FIYAT_DOSYASI):
     try:
       with open(FIYAT_DOSYASI, "r", encoding="utf-8") as f:
-        val = f.read().strip().replace(".", "").replace(",", ".")
-        return float(val)
+        icerik = f.read().strip()
+        return to_float(icerik)
     except Exception:
       return None
   return None
@@ -44,7 +62,7 @@ def get_onceki_fiyat():
 
 def kaydet_guncel_fiyat(satis_str):
   with open(FIYAT_DOSYASI, "w", encoding="utf-8") as f:
-    f.write(satis_str)
+    f.write(satis_str.strip())
 
 
 def send_telegram(alis, satis):
@@ -55,16 +73,17 @@ def send_telegram(alis, satis):
   degisim_oku = ""
 
   try:
-    guncel_satis = float(satis.replace(".", "").replace(",", "."))
-    if onceki_fiyat is not None:
+    guncel_satis = to_float(satis)
+    if onceki_fiyat is not None and guncel_satis is not None:
       fark = guncel_satis - onceki_fiyat
-      if fark > 0:
+      if fark > 0.05:
         degisim_oku = f" 🔺 (+{fark:.2f} TL)"
-      elif fark < 0:
+      elif fark < -0.05:
         degisim_oku = f" 🔻 ({fark:.2f} TL)"
       else:
         degisim_oku = " ➖ (Değişmedi)"
-  except Exception:
+  except Exception as e:
+    print(f"Fark hesaplama hatası: {e}")
     degisim_oku = ""
 
   url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
@@ -83,7 +102,7 @@ def send_telegram(alis, satis):
   else:
     print("Mesaj başarıyla iletildi.")
 
-  # Son fiyatı dosyaya kaydet
+  # Yeni satış fiyatını ham haliyle dosyaya yaz
   kaydet_guncel_fiyat(satis)
 
 
