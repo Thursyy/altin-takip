@@ -1,5 +1,7 @@
 import os
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import requests
 from playwright.sync_api import sync_playwright
 
@@ -29,11 +31,15 @@ def get_harem_prices():
 
 
 def send_telegram(alis, satis):
+  # Türkiye saatine göre anlık tarih ve saat: 15.11.2026 10:55
+  suan = datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%d.%m.%Y %H:%M")
+
   url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
   mesaj = (
       f"🔔 <b>Harem Altın - Külçe Gram Fiyatı</b>\n\n"
       f"Satış Fiyatı: <b>{satis} TL</b>\n"
-      f"Alış Fiyatı: <b>{alis} TL</b>"
+      f"Alış Fiyatı: <b>{alis} TL</b>\n\n"
+      f"🕒 Zaman: <b>{suan}</b>"
   )
   payload = {"chat_id": CHAT_ID, "text": mesaj, "parse_mode": "HTML"}
   requests.post(url, json=payload, timeout=10)
