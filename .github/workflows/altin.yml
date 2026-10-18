@@ -19,22 +19,11 @@ jobs:
         with:
           python-version: '3.11'
 
-      # Sadece Chromium önbelleği
-      - name: Playwright Tarayici Onbellegi
-        uses: actions/cache@v4
-        id: playwright-cache
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-v2
+      # Sadece hafif pip paketlerini kur (tarayıcı indirme YOK)
+      - name: Paketleri Kur
+        run: pip install playwright requests
 
-      - name: Kutuphaneleri Kur
-        run: pip install --no-cache-dir playwright requests
-
-      # Önbellekte varsa indirmeyi tamamen atlar
-      - name: Tarayiciyi Kur
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: python -m playwright install chromium --with-deps
-
+      # Yerleşik Google Chrome üzerinden betiği çalıştır
       - name: Fiyat Cek ve Gonder
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
