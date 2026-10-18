@@ -39,7 +39,7 @@ def send_telegram(alis, satis):
       f" <b>Harem Altın - Külçe Gram Fiyatı</b>\n\n"
       f"Satış Fiyatı: <b>{satis} TL</b>\n"
       f"Alış Fiyatı: <b>{alis} TL</b>\n\n"
-      f" Zaman: <b>{suan}</b>"
+      f" Zaman: <b>{suan}</b>\n\n"
       f" <b>Giray Akkuş</b>"
   )
   payload = {"chat_id": CHAT_ID, "text": mesaj, "parse_mode": "HTML"}
