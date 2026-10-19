@@ -106,7 +106,7 @@ def get_all_prices():
   solis_data = {"alis": "Alınamadı", "satis": "Alınamadı"}
 
   with sync_playwright() as p:
-    log("[1/4] Tarayıcı başlatılıyor...")
+    log("[1/3] Chromium başlatılıyor...")
     browser = p.chromium.launch(
         headless=True,
         args=[
@@ -120,36 +120,48 @@ def get_all_prices():
         user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     )
 
-    # 1. Harem Altın
+    # 1. HAREM ALTIN (Ana kaynak)
+    page1 = context.new_page()
     try:
-      log("[2/4] Harem Altın çekiliyor...")
-      page1 = context.new_page()
-      page1.goto(
-          "https://www.haremaltin.com/grafik?tip=altin&birim=KULCEALTIN",
-          timeout=45000,
-      )
-      page1.wait_for_selector("#priceSatis", state="attached", timeout=25000)
+      log("[2/3] Harem Altın çekiliyor...")
+      page1.goto("https://www.haremaltin.com/grafik?tip=altin&birim=KULCEALTIN", timeout=40000)
+      page1.wait_for_selector("#priceSatis", state="attached", timeout=20000)
       time.sleep(2)
       harem_data["satis"] = page1.locator("#priceSatis").inner_text().strip()
       harem_data["alis"] = page1.locator("#priceAlis").inner_text().strip()
       log(f"[OK] Harem: Alış={harem_data['alis']}, Satış={harem_data['satis']}")
+    except Exception as e:
+      log(f"[HATA] Harem Altın çekilemedi: {e}")
+    finally:
       page1.close()
-    except Exception as e:
-      log(f"[UYARI] Harem çekilemedi: {e}")
 
-    # 2. Solis Döviz
+    # 2. SOLİS DÖVİZ (Hata verirse Harem'i ve Telegram'ı ASLA engellemez)
+    page2 = context.new_page()
     try:
-      log("[3/4] Solis Döviz çekiliyor...")
-      page2 = context.new_page()
-      page2.goto("https://solisdoviz.com.tr/", timeout=45000)
-      page2.wait_for_selector("#ss9Kx-24Ayar", state="attached", timeout=25000)
+      log("[3/3] Solis Döviz çekiliyor...")
+      page2.goto("https://solisdoviz.com.tr/", wait_until="domcontentloaded", timeout=25000)
       time.sleep(2)
-      solis_data["satis"] = page2.locator("#ss9Kx-24Ayar").first.inner_text().strip()
-      solis_data["alis"] = page2.locator("#sa9Kx-24Ayar").first.inner_text().strip()
+
+      # ID seçicilerini dene, bulamazsa XPath / Text üzerinden 24 Ayar satırını yakala
+      satis_el = page2.locator("#ss9Kx-24Ayar")
+      alis_el = page2.locator("#sa9Kx-24Ayar")
+
+      if satis_el.count() > 0 and satis_el.first.inner_text().strip():
+        solis_data["satis"] = satis_el.first.inner_text().strip()
+        solis_data["alis"] = alis_el.first.inner_text().strip()
+      else:
+        # Alternatif satır tarayıcı
+        row = page2.locator("tr:has-text('24 Ayar')")
+        if row.count() > 0:
+          tds = row.first.locator("td")
+          solis_data["alis"] = tds.nth(1).inner_text().strip()
+          solis_data["satis"] = tds.nth(2).inner_text().strip()
+
       log(f"[OK] Solis: Alış={solis_data['alis']}, Satış={solis_data['satis']}")
-      page2.close()
     except Exception as e:
-      log(f"[UYARI] Solis çekilemedi: {e}")
+      log(f"[UYARI] Solis Döviz çekilemedi (Telegram mesajı yine de gönderilecek): {e}")
+    finally:
+      page2.close()
 
     browser.close()
     return harem_data, solis_data
@@ -166,7 +178,7 @@ def send_whatsapp_group(metin):
 
 
 def send_notifications(harem, solis):
-  log("[4/4] Bildirimler gönderiliyor...")
+  log("Bildirimler gönderiliyor...")
 
   if not BOT_TOKEN or not CHAT_ID:
     raise ValueError("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID eksik!")
@@ -210,10 +222,10 @@ def send_notifications(harem, solis):
   )
   send_whatsapp_group(mesaj_wa)
 
-  # Dosyalara kaydet
-  if harem["satis"] != "Alınamadı":
+  # Başarılı olan fiyatları kaydet
+  if harem["satis"] not in ["Alınamadı", ""]:
     kaydet_guncel_fiyat(FIYAT_DOSYASI_HAREM, harem["satis"])
-  if solis["satis"] != "Alınamadı":
+  if solis["satis"] not in ["Alınamadı", ""]:
     kaydet_guncel_fiyat(FIYAT_DOSYASI_SOLIS, solis["satis"])
 
 
