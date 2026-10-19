@@ -77,7 +77,6 @@ def kaydet_guncel_fiyat(satis_str):
 
 
 def get_sira_bilgisi(dt):
-  """Mevcut ayın ve sonraki ayın altın alacak kişisini belirler."""
   bu_ay = dt.month
   sonraki_ay = 1 if bu_ay == 12 else bu_ay + 1
 
@@ -137,10 +136,7 @@ def send_telegram(alis, satis):
   simdi = datetime.now(ZoneInfo("Europe/Istanbul"))
   suan_str = simdi.strftime("%d.%m.%Y %H:%M")
 
-  # Sıra bilgisi bloğu
   sira_metni = get_sira_bilgisi(simdi)
-
-  # Değişim analizi
   onceki_fiyat = get_onceki_fiyat()
   degisim_oku = ""
 
@@ -163,4 +159,23 @@ def send_telegram(alis, satis):
       f"Satış Fiyatı: <b>{satis} TL</b>{degisim_oku}\n"
       f"Alış Fiyatı: <b>{alis} TL</b>\n\n"
       f"{sira_metni}\n\n"
-      f"🕒 Zaman:
+      f"🕒 Zaman: <b>{suan_str}</b>"
+  )
+  payload = {"chat_id": CHAT_ID, "text": mesaj, "parse_mode": "HTML"}
+
+  res = requests.post(url, json=payload, timeout=15)
+  log(f"Telegram API Yaniti: {res.status_code} - {res.text}")
+
+  if res.status_code == 200:
+    kaydet_guncel_fiyat(satis)
+  else:
+    raise RuntimeError(f"Telegram API Hatasi: {res.text}")
+
+
+if __name__ == "__main__":
+  try:
+    alis, satis = get_harem_prices()
+    send_telegram(alis, satis)
+  except Exception as e:
+    log(f"\nCRITICAL ERROR: {type(e).__name__} - {e}")
+    sys.exit(1)
