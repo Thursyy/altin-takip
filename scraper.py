@@ -17,6 +17,7 @@ WHATSAPP_GROUP_ID = os.getenv("WHATSAPP_GROUP_ID")
 FIYAT_DOSYASI_HAREM = "son_fiyat.txt"
 FIYAT_DOSYASI_SOLIS = "son_fiyat_solis.txt"
 
+# Altın sırası listesi
 SIRA_LISTESI = {
     8: "Hediye",
     9: "Vildan",
@@ -28,6 +29,18 @@ SIRA_LISTESI = {
     3: "Mehmet",
     4: "Hediye",
     5: "Dilek",
+}
+
+# Kişilere ait IBAN Bilgileri (Sonradan doldurabilirsin)
+IBAN_LISTESI = {
+    "Hediye": "TR...",
+    "Vildan": "TR...",
+    "Rızvan": "TR...",
+    "Sinem": "TR...",
+    "Giray": "TR...",
+    "Meliha": "TR...",
+    "Mehmet": "TR...",
+    "Dilek": "TR...",
 }
 
 AY_ISIMLERI = {
@@ -144,13 +157,12 @@ def get_all_prices():
         finally:
             page1.close()
 
-        # 2. SOLİS DÖVİZ (Canlı JS DOM enjeksiyonunu bekler)
+        # 2. SOLİS DÖVİZ
         page2 = context.new_page()
         try:
             log("[3/3] Solis Döviz çekiliyor...")
             page2.goto("https://solisdoviz.com.tr/", wait_until="domcontentloaded", timeout=30000)
 
-            # Değer JavaScript ile HTML içine dolana kadar bekle
             try:
                 page2.wait_for_function(
                     "() => { const el = document.querySelector('#ss9Kx-24Ayar'); return el && el.innerText.trim().length > 3; }",
@@ -167,7 +179,6 @@ def get_all_prices():
                 solis_data["alis"] = alis_val
                 log(f"[OK] Solis: Alış={alis_val}, Satış={satis_val}")
             else:
-                # Alternatif tablo satırı taraması
                 row = page2.locator("tr:has-text('24 Ayar')")
                 if row.count() > 0:
                     tds = row.first.locator("td")
@@ -184,27 +195,32 @@ def get_all_prices():
     return harem_data, solis_data
 
 
-def send_whatsapp_group(metin):
+def send_whatsapp_message(metin):
     if not GREEN_ID or not GREEN_TOKEN or not WHATSAPP_GROUP_ID:
-        log("[WhatsApp] Green API yapılandırması eksik, atlanıyor.")
         return
     try:
         url = f"https://api.green-api.com/waInstance{GREEN_ID}/sendMessage/{GREEN_TOKEN}"
-        res = requests.post(url, json={"chatId": WHATSAPP_GROUP_ID, "message": metin}, timeout=15)
-        log(f"[WhatsApp] Yanıt Kodu: {res.status_code}")
+        requests.post(url, json={"chatId": WHATSAPP_GROUP_ID, "message": metin}, timeout=15)
     except Exception as e:
         log(f"[WhatsApp Hatası]: {e}")
+
+
+def send_telegram_message(metin):
+    if not BOT_TOKEN or not CHAT_ID:
+        return
+    try:
+        url_tg = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+        requests.post(url_tg, json={"chat_id": CHAT_ID, "text": metin, "parse_mode": "HTML"}, timeout=15)
+    except Exception as e:
+        log(f"[Telegram Hatası]: {e}")
 
 
 def send_notifications(harem, solis):
     log("Bildirimler hazırlanıyor ve gönderiliyor...")
 
-    if not BOT_TOKEN or not CHAT_ID:
-        log("[HATA] TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID bulunamadı!")
-        return
-
     simdi = datetime.now(ZoneInfo("Europe/Istanbul"))
     suan_str = simdi.strftime("%d.%m.%Y %H:%M")
+    bu_ay_kisi = SIRA_LISTESI.get(simdi.month, "Tanımlı Değil")
     sira_tg = get_sira_bilgisi(simdi)
 
     degisim_harem = get_degisim_oku(harem["satis"], FIYAT_DOSYASI_HAREM)
@@ -216,8 +232,8 @@ def send_notifications(harem, solis):
     solis_satis_tg = format_fiyat_satiri("Satış", solis["satis"], degisim_solis)
     solis_alis_tg = format_fiyat_satiri("Alış", solis["alis"])
 
-    # Telegram Mesajı (HTML)
-    mesaj_tg = (
+    # 1. BİRİNCİ MESAJ (Fiyatlar ve Sıra Bilgisi)
+    mesaj_tg_1 = (
         "🔔 <b>CANLI ALTIN FİYATLARI</b>\n\n"
         "🏛 <b>Harem Altın (Külçe Gram):</b>\n"
         f"{harem_satis_tg}"
@@ -229,19 +245,11 @@ def send_notifications(harem, solis):
         f"🕒 Zaman: <b>{suan_str}</b>"
     )
 
-    try:
-        url_tg = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-        res_tg = requests.post(url_tg, json={"chat_id": CHAT_ID, "text": mesaj_tg, "parse_mode": "HTML"}, timeout=15)
-        log(f"Telegram API Yanıtı: {res_tg.status_code}")
-    except Exception as e:
-        log(f"[Telegram Hatası]: {e}")
-
-    # WhatsApp Mesajı
     sira_wa = (
-        f"Bu Ay Sıra Kimde?: *{SIRA_LISTESI.get(simdi.month, 'Tanımlı Değil')}*\n"
+        f"Bu Ay Sıra Kimde?: *{bu_ay_kisi}*\n"
         f"Gelecek Ay: _{SIRA_LISTESI.get(1 if simdi.month == 12 else simdi.month + 1, 'Tanımlı Değil')}_"
     )
-    mesaj_wa = (
+    mesaj_wa_1 = (
         "🔔 *CANLI ALTIN FİYATLARI*\n\n"
         "🏛 *Harem Altın (Külçe Gram):*\n"
         f"Satış: {harem['satis']}{degisim_harem}\n"
@@ -252,7 +260,22 @@ def send_notifications(harem, solis):
         f"{sira_wa}\n\n"
         f"🕒 Zaman: *{suan_str}*"
     )
-    send_whatsapp_group(mesaj_wa)
+
+    # 1. Mesajları ilet
+    send_telegram_message(mesaj_tg_1)
+    send_whatsapp_message(mesaj_wa_1)
+
+    # 2. İKİNCİ MESAJ (Tek tıkla kopyalanabilir bağımsız IBAN mesajı)
+    iban_degeri = IBAN_LISTESI.get(bu_ay_kisi, "").strip()
+    if iban_degeri and iban_degeri != "TR...":
+        time.sleep(2)  # Mesajların ardışık ve düzgün sırada gitmesi için kısa bekleme
+        
+        mesaj_iban_tg = f"<code>{html.escape(iban_degeri)}</code>"
+        mesaj_iban_wa = f"{iban_degeri}"
+
+        send_telegram_message(mesaj_iban_tg)
+        send_whatsapp_message(mesaj_iban_wa)
+        log(f"[OK] {bu_ay_kisi} kişisine ait IBAN mesajı iletildi.")
 
     # Dosya Güncellemeleri
     if "Alınamadı" not in harem["satis"]:
