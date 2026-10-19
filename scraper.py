@@ -6,16 +6,13 @@ from zoneinfo import ZoneInfo
 import requests
 from playwright.sync_api import sync_playwright
 
-# Telegram Değişkenleri
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
-# WhatsApp (Green API) Değişkenleri
 GREEN_ID = os.getenv("GREEN_API_INSTANCE_ID")
 GREEN_TOKEN = os.getenv("GREEN_API_TOKEN")
 WHATSAPP_GROUP_ID = os.getenv("WHATSAPP_GROUP_ID")
 
-# Fiyat Kayıt Dosyaları
 FIYAT_DOSYASI_HAREM = "son_fiyat.txt"
 FIYAT_DOSYASI_SOLIS = "son_fiyat_solis.txt"
 
@@ -33,18 +30,8 @@ SIRA_LISTESI = {
 }
 
 AY_ISIMLERI = {
-    1: "Ocak",
-    2: "Şubat",
-    3: "Mart",
-    4: "Nisan",
-    5: "Mayıs",
-    6: "Haziran",
-    7: "Temmuz",
-    8: "Ağustos",
-    9: "Eylül",
-    10: "Ekim",
-    11: "Kasım",
-    12: "Aralık",
+    1: "Ocak", 2: "Şubat", 3: "Mart", 4: "Nisan", 5: "Mayıs", 6: "Haziran",
+    7: "Temmuz", 8: "Ağustos", 9: "Eylül", 10: "Ekim", 11: "Kasım", 12: "Aralık"
 }
 
 
@@ -119,7 +106,7 @@ def get_all_prices():
   solis_data = {"alis": "Alınamadı", "satis": "Alınamadı"}
 
   with sync_playwright() as p:
-    log("[1/4] Chromium başlatılıyor...")
+    log("[1/4] Tarayıcı başlatılıyor...")
     browser = p.chromium.launch(
         headless=True,
         args=[
@@ -132,10 +119,108 @@ def get_all_prices():
     context = browser.new_context(
         user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     )
-    page = context.new_page()
 
-    # --- 1. Harem Altın ---
+    # 1. Harem Altın
     try:
-      log("[2/4] Harem Altın sayfasına gidiliyor...")
-      page.goto(
-          "
+      log("[2/4] Harem Altın çekiliyor...")
+      page1 = context.new_page()
+      page1.goto(
+          "https://www.haremaltin.com/grafik?tip=altin&birim=KULCEALTIN",
+          timeout=45000,
+      )
+      page1.wait_for_selector("#priceSatis", state="attached", timeout=25000)
+      time.sleep(2)
+      harem_data["satis"] = page1.locator("#priceSatis").inner_text().strip()
+      harem_data["alis"] = page1.locator("#priceAlis").inner_text().strip()
+      log(f"[OK] Harem: Alış={harem_data['alis']}, Satış={harem_data['satis']}")
+      page1.close()
+    except Exception as e:
+      log(f"[UYARI] Harem çekilemedi: {e}")
+
+    # 2. Solis Döviz
+    try:
+      log("[3/4] Solis Döviz çekiliyor...")
+      page2 = context.new_page()
+      page2.goto("https://solisdoviz.com.tr/", timeout=45000)
+      page2.wait_for_selector("#ss9Kx-24Ayar", state="attached", timeout=25000)
+      time.sleep(2)
+      solis_data["satis"] = page2.locator("#ss9Kx-24Ayar").first.inner_text().strip()
+      solis_data["alis"] = page2.locator("#sa9Kx-24Ayar").first.inner_text().strip()
+      log(f"[OK] Solis: Alış={solis_data['alis']}, Satış={solis_data['satis']}")
+      page2.close()
+    except Exception as e:
+      log(f"[UYARI] Solis çekilemedi: {e}")
+
+    browser.close()
+    return harem_data, solis_data
+
+
+def send_whatsapp_group(metin):
+  if not GREEN_ID or not GREEN_TOKEN or not WHATSAPP_GROUP_ID:
+    return
+  try:
+    url = f"https://api.green-api.com/waInstance{GREEN_ID}/sendMessage/{GREEN_TOKEN}"
+    requests.post(url, json={"chatId": WHATSAPP_GROUP_ID, "message": metin}, timeout=15)
+  except Exception as e:
+    log(f"[WhatsApp Hatası]: {e}")
+
+
+def send_notifications(harem, solis):
+  log("[4/4] Bildirimler gönderiliyor...")
+
+  if not BOT_TOKEN or not CHAT_ID:
+    raise ValueError("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID eksik!")
+
+  simdi = datetime.now(ZoneInfo("Europe/Istanbul"))
+  suan_str = simdi.strftime("%d.%m.%Y %H:%M")
+  sira_metni_raw = get_sira_bilgisi(simdi)
+
+  degisim_harem = get_degisim_oku(harem["satis"], FIYAT_DOSYASI_HAREM)
+  degisim_solis = get_degisim_oku(solis["satis"], FIYAT_DOSYASI_SOLIS)
+
+  # Telegram (HTML)
+  sira_tg = sira_metni_raw.replace("*", "<b>").replace("_", "<i>")
+  mesaj_tg = (
+      f"🔔 <b>CANLI ALTIN FİYATLARI</b>\n\n"
+      f"🏛 <b>Harem Altın (Külçe Gram):</b>\n"
+      f"Satış: <b>{harem['satis']} TL</b>{degisim_harem}\n"
+      f"Alış: <b>{harem['alis']} TL</b>\n\n"
+      f"🪙 <b>Solis Döviz (24 Ayar):</b>\n"
+      f"Satış: <b>{solis['satis']} TL</b>{degisim_solis}\n"
+      f"Alış: <b>{solis['alis']} TL</b>\n\n"
+      f"{sira_tg}\n\n"
+      f"🕒 Zaman: <b>{suan_str}</b>"
+  )
+
+  url_tg = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+  res_tg = requests.post(url_tg, json={"chat_id": CHAT_ID, "text": mesaj_tg, "parse_mode": "HTML"}, timeout=15)
+  log(f"Telegram Yanıt Kodu: {res_tg.status_code}")
+
+  # WhatsApp
+  mesaj_wa = (
+      f"🔔 *CANLI ALTIN FİYATLARI*\n\n"
+      f"🏛 *Harem Altın (Külçe Gram):*\n"
+      f"Satış: *{harem['satis']} TL*{degisim_harem}\n"
+      f"Alış: *{harem['alis']} TL*\n\n"
+      f"🪙 *Solis Döviz (24 Ayar):*\n"
+      f"Satış: *{solis['satis']} TL*{degisim_solis}\n"
+      f"Alış: *{solis['alis']} TL*\n\n"
+      f"{sira_metni_raw}\n\n"
+      f"🕒 Zaman: *{suan_str}*"
+  )
+  send_whatsapp_group(mesaj_wa)
+
+  # Dosyalara kaydet
+  if harem["satis"] != "Alınamadı":
+    kaydet_guncel_fiyat(FIYAT_DOSYASI_HAREM, harem["satis"])
+  if solis["satis"] != "Alınamadı":
+    kaydet_guncel_fiyat(FIYAT_DOSYASI_SOLIS, solis["satis"])
+
+
+if __name__ == "__main__":
+  try:
+    harem, solis = get_all_prices()
+    send_notifications(harem, solis)
+  except Exception as e:
+    log(f"CRITICAL ERROR: {type(e).__name__} - {e}")
+    sys.exit(1)
