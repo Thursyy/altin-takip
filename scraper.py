@@ -34,8 +34,8 @@ SIRA_LISTESI = {
 # Kişilere ait IBAN Bilgileri (Sonradan doldurabilirsin)
 IBAN_LISTESI = {
     "Hediye": "TR...",
-    "Vildan": "TR...",
-    "Rızvan": "TR...",
+    "Vildan": "TR.222222..",
+    "Rızvan": "TR.2233232..",
     "Sinem": "TR...",
     "Giray": "TR...",
     "Meliha": "TR...",
