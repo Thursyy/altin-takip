@@ -6,22 +6,30 @@ from zoneinfo import ZoneInfo
 import requests
 from playwright.sync_api import sync_playwright
 
+# Telegram Değişkenleri
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
-FIYAT_DOSYASI = "son_fiyat.txt"
 
-# Altın günü sıra listesi (Ay Numarası: İsim)
+# WhatsApp (Green API) Değişkenleri
+GREEN_ID = os.getenv("GREEN_API_INSTANCE_ID")
+GREEN_TOKEN = os.getenv("GREEN_API_TOKEN")
+WHATSAPP_GROUP_ID = os.getenv("WHATSAPP_GROUP_ID")
+
+# Fiyat Kayıt Dosyaları
+FIYAT_DOSYASI_HAREM = "son_fiyat.txt"
+FIYAT_DOSYASI_SOLIS = "son_fiyat_solis.txt"
+
 SIRA_LISTESI = {
-    8: "Hediye",   # Ağustos
-    9: "Vildan",   # Eylül
-    10: "Vildan",  # Ekim
-    11: "Rızvan",  # Kasım
-    12: "Sinem",   # Aralık
-    1: "Giray",    # Ocak
-    2: "Meliha",   # Şubat
-    3: "Mehmet",   # Mart
-    4: "Hediye",   # Nisan
-    5: "Dilek",    # Mayıs
+    8: "Hediye",
+    9: "Vildan",
+    10: "Vildan",
+    11: "Rızvan",
+    12: "Sinem",
+    1: "Giray",
+    2: "Meliha",
+    3: "Mehmet",
+    4: "Hediye",
+    5: "Dilek",
 }
 
 AY_ISIMLERI = {
@@ -58,22 +66,36 @@ def to_float(fiyat_str):
     return None
 
 
-def get_onceki_fiyat():
-  if os.path.exists(FIYAT_DOSYASI):
+def get_onceki_fiyat(dosya_yolu):
+  if os.path.exists(dosya_yolu):
     try:
-      with open(FIYAT_DOSYASI, "r", encoding="utf-8") as f:
+      with open(dosya_yolu, "r", encoding="utf-8") as f:
         return to_float(f.read().strip())
     except Exception:
       return None
   return None
 
 
-def kaydet_guncel_fiyat(satis_str):
+def kaydet_guncel_fiyat(dosya_yolu, satis_str):
   try:
-    with open(FIYAT_DOSYASI, "w", encoding="utf-8") as f:
+    with open(dosya_yolu, "w", encoding="utf-8") as f:
       f.write(str(satis_str).strip())
   except Exception as e:
-    log(f"Fiyat kaydedilemedi: {e}")
+    log(f"Fiyat kaydedilemedi ({dosya_yolu}): {e}")
+
+
+def get_degisim_oku(guncel_str, dosya_yolu):
+  onceki = get_onceki_fiyat(dosya_yolu)
+  guncel = to_float(guncel_str)
+  if onceki is not None and guncel is not None:
+    fark = guncel - onceki
+    if fark > 0.05:
+      return f" 🔺 (+{fark:.2f} TL)"
+    elif fark < -0.05:
+      return f" 🟢 🔽 ({fark:.2f} TL)"
+    else:
+      return " ➖ (Değişmedi)"
+  return ""
 
 
 def get_sira_bilgisi(dt):
@@ -86,16 +108,18 @@ def get_sira_bilgisi(dt):
   bu_ay_kisi = SIRA_LISTESI.get(bu_ay, "Tanımlı Değil")
   sonraki_ay_kisi = SIRA_LISTESI.get(sonraki_ay, "Tanımlı Değil")
 
-  bilgi = (
-      f"🎯 <b>Bu Ay Sıra Kimde? ({bu_ay_isim}):</b> <b>{bu_ay_kisi}</b>\n"
-      f"⏭️ <i>Gelecek Ay ({sonraki_ay_isim}): {sonraki_ay_kisi}</i>"
+  return (
+      f"Bu Ay Sıra Kimde? ({bu_ay_isim}): *{bu_ay_kisi}*\n"
+      f"Gelecek Ay ({sonraki_ay_isim}): _{sonraki_ay_kisi}_"
   )
-  return bilgi
 
 
-def get_harem_prices():
+def get_all_prices():
+  harem_data = {"alis": "Alınamadı", "satis": "Alınamadı"}
+  solis_data = {"alis": "Alınamadı", "satis": "Alınamadı"}
+
   with sync_playwright() as p:
-    log("[1/3] Chromium baslatiliyor...")
+    log("[1/4] Chromium başlatılıyor...")
     browser = p.chromium.launch(
         headless=True,
         args=[
@@ -110,72 +134,8 @@ def get_harem_prices():
     )
     page = context.new_page()
 
-    log("[2/3] Harem Altin sayfasina gidiliyor...")
-    page.goto(
-        "https://www.haremaltin.com/grafik?tip=altin&birim=KULCEALTIN",
-        timeout=60000,
-    )
-
-    page.wait_for_selector("#priceSatis", state="attached", timeout=30000)
-    time.sleep(3)
-
-    satis = page.locator("#priceSatis").inner_text().strip()
-    alis = page.locator("#priceAlis").inner_text().strip()
-
-    log(f"[OK] Okunan Fiyatlar: Alis = {alis}, Satis = {satis}")
-    browser.close()
-    return alis, satis
-
-
-def send_telegram(alis, satis):
-  log("[3/3] Telegram mesaji hazirlaniyor...")
-
-  if not BOT_TOKEN or not CHAT_ID:
-    raise ValueError("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID tanimli degil!")
-
-  simdi = datetime.now(ZoneInfo("Europe/Istanbul"))
-  suan_str = simdi.strftime("%d.%m.%Y %H:%M")
-
-  sira_metni = get_sira_bilgisi(simdi)
-  onceki_fiyat = get_onceki_fiyat()
-  degisim_oku = ""
-
-  try:
-    guncel_satis = to_float(satis)
-    if onceki_fiyat is not None and guncel_satis is not None:
-      fark = guncel_satis - onceki_fiyat
-      if fark > 0.05:
-        degisim_oku = f" 🔺 (+{fark:.2f} TL)"
-      elif fark < -0.05:
-        degisim_oku = f" 🟢 🔽 ({fark:.2f} TL)"
-      else:
-        degisim_oku = " ➖ (Degismedi)"
-  except Exception as e:
-    log(f"Fark hesaplama hatasi: {e}")
-
-  url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-  mesaj = (
-      f"🔔 <b>Harem Altın - Külçe Gram Fiyatı</b>\n\n"
-      f"Satış Fiyatı: <b>{satis} TL</b>{degisim_oku}\n"
-      f"Alış Fiyatı: <b>{alis} TL</b>\n\n"
-      f"{sira_metni}\n\n"
-      f"🕒 Zaman: <b>{suan_str}</b>"
-  )
-  payload = {"chat_id": CHAT_ID, "text": mesaj, "parse_mode": "HTML"}
-
-  res = requests.post(url, json=payload, timeout=15)
-  log(f"Telegram API Yaniti: {res.status_code} - {res.text}")
-
-  if res.status_code == 200:
-    kaydet_guncel_fiyat(satis)
-  else:
-    raise RuntimeError(f"Telegram API Hatasi: {res.text}")
-
-
-if __name__ == "__main__":
-  try:
-    alis, satis = get_harem_prices()
-    send_telegram(alis, satis)
-  except Exception as e:
-    log(f"\nCRITICAL ERROR: {type(e).__name__} - {e}")
-    sys.exit(1)
+    # --- 1. Harem Altın ---
+    try:
+      log("[2/4] Harem Altın sayfasına gidiliyor...")
+      page.goto(
+          "
