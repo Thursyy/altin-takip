@@ -1,4 +1,3 @@
-
 name: Harem Altin Otomatik Bildirim
 
 on:
@@ -31,24 +30,5 @@ jobs:
           PYTHONUNBUFFERED: 1
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scraper.py
-
-      - name: Son Fiyatlari Kaydet
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          for file in son_fiyat.txt son_fiyat_solis.txt; do
-            if [ -f "$file" ]; then
-              git add -f "$file"
-            fi
-          done
-
-          if git diff --cached --quiet; then
-            echo "Kaydedilecek yeni fiyat yok."
-            exit 0
-          fi
-
-          git commit -m "Son fiyatlar guncellendi"
-          git push origin HEAD:${GITHUB_REF_NAME}
