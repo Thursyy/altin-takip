@@ -76,7 +76,7 @@ SIRA_LISTESI = {
 
 IBAN_LISTESI = {
     "Hediye": "TR...",
-    "Vildan": "TR.09*809809..",
+    "Vildan": "TR...",
     "Rızvan": "TR...",
     "Sinem": "TR...",
     "Giray": "TR...",
