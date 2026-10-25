@@ -1,3 +1,4 @@
+
 name: Harem Altin Otomatik Bildirim
 
 on:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   fiyat_gonder:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -29,12 +31,10 @@ jobs:
           PYTHONUNBUFFERED: 1
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          GREEN_API_INSTANCE_ID: ${{ secrets.GREEN_API_INSTANCE_ID }}
-          GREEN_API_TOKEN: ${{ secrets.GREEN_API_TOKEN }}
-          WHATSAPP_GROUP_ID: ${{ secrets.WHATSAPP_GROUP_ID }}
         run: python scraper.py
 
-         - name: Son Fiyatlari Kaydet
+      - name: Son Fiyatlari Kaydet
+        shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,6 +50,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "Son fiyatlar güncellendi"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          git commit -m "Son fiyatlar guncellendi"
+          git push origin HEAD:${GITHUB_REF_NAME}
