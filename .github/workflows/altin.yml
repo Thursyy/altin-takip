@@ -1,5 +1,6 @@
 name: Harem Altin Otomatik Bildirim
 
+
 on:
   schedule:
     - cron: '55 7 15 * *'
