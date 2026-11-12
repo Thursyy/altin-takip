@@ -12,6 +12,7 @@ import requests
 from playwright.sync_api import sync_playwright
 
 
+
 # ----------------- AYARLAR -----------------
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
