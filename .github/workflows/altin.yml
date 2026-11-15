@@ -3,7 +3,7 @@ name: Harem Altin Otomatik Bildirim
 on:
   schedule:
     # 07:55 UTC = Türkiye Saati (UTC+3) ile 10:55
-    - cron: '55 8 15 * *'
+    - cron: '55 7 15 * *'
   workflow_dispatch:
 
 permissions:
