@@ -1,8 +1,8 @@
 name: Harem Altin Otomatik Bildirim
 
-
 on:
   schedule:
+    # 07:55 UTC = Türkiye Saati (UTC+3) ile 10:55
     - cron: '55 7 15 * *'
   workflow_dispatch:
 
@@ -14,22 +14,30 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Depoyu Cek
+        uses: actions/checkout@v4
 
       - name: Python Hazirla
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'
 
-      - name: Paketleri ve Chromium'u Kur
+      - name: Paketleri ve Chromium Bagimliliklarini Kur
         run: |
           pip install playwright requests
-          python -m playwright install chromium
+          python -m playwright install chromium --with-deps
 
       - name: Fiyat Cek ve Gonder
         env:
           PYTHONUNBUFFERED: 1
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scraper.py
+
+      - name: Guncel Fiyatlari Depoya Kaydet
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add son_fiyat.txt son_fiyat_solis.txt || true
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Fiyat kaydi guncellendi" && git push)
