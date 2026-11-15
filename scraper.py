@@ -12,15 +12,12 @@ import requests
 from playwright.sync_api import sync_playwright
 
 
-
 # ----------------- AYARLAR -----------------
 
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "552020920")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-FIYAT_DOSYASI_HAREM = os.path.join(BASE_DIR, "son_fiyat.txt")
 FIYAT_DOSYASI_SOLIS = os.path.join(BASE_DIR, "son_fiyat_solis.txt")
 
 # GitHub Actions ortam değişkenleri
@@ -129,30 +126,24 @@ def to_float(val):
 
     if "," in temiz and "." in temiz:
         temiz = temiz.replace(".", "").replace(",", ".")
-
     elif "," in temiz:
         temiz = temiz.replace(",", ".")
-
     elif temiz.count(".") > 1:
         temiz = temiz.replace(".", "")
-
     elif "." in temiz:
         sol, sag = temiz.split(".", 1)
-
         if len(sag) == 3 and 1 <= len(sol.lstrip("-")) <= 3:
             temiz = sol + sag
 
     try:
         sayi = float(temiz)
         return sayi if sayi > 0 else None
-
     except ValueError:
         return None
 
 
 def tr_format(deger):
     sayi = to_float(deger)
-
     if sayi is None:
         return None
 
@@ -177,10 +168,7 @@ def github_gecmis_aktif():
 def github_repo_yolu(dosya_yolu):
     """Yerel dosya yolunu depo içindeki göreli yola dönüştürür."""
     try:
-        yol = os.path.relpath(
-            dosya_yolu,
-            GITHUB_WORKSPACE,
-        )
+        yol = os.path.relpath(dosya_yolu, GITHUB_WORKSPACE)
     except ValueError:
         yol = os.path.basename(dosya_yolu)
 
@@ -197,7 +185,6 @@ def github_headers():
 
 def github_dosya_url(dosya_yolu):
     repo_yolu = github_repo_yolu(dosya_yolu)
-
     return (
         f"https://api.github.com/repos/"
         f"{GITHUB_REPOSITORY}/contents/"
@@ -208,9 +195,7 @@ def github_dosya_url(dosya_yolu):
 def github_fiyat_oku(dosya_yolu):
     """
     Her çalıştırmada fiyat geçmişini GitHub'daki son sürümden okur.
-
-    Başarı durumunda (fiyat, True),
-    dosya henüz yoksa (None, True),
+    Başarı durumunda (fiyat, True), dosya henüz yoksa (None, True),
     bağlantı veya yetki hatasında (None, False) döndürür.
     """
     if not github_gecmis_aktif():
@@ -257,10 +242,8 @@ def github_fiyat_oku(dosya_yolu):
 
         log(
             f"[GEÇMİŞ] GitHub'daki SON satış fiyatı okundu: "
-            f"{tr_format(fiyat)} TL "
-            f"({repo_yolu}, dal={GITHUB_BRANCH})"
+            f"{tr_format(fiyat)} TL ({repo_yolu}, dal={GITHUB_BRANCH})"
         )
-
         return fiyat, True
 
     except Exception as e:
@@ -269,10 +252,7 @@ def github_fiyat_oku(dosya_yolu):
 
 
 def github_fiyat_yaz(dosya_yolu, fiyat):
-    """
-    Güncel fiyatı GitHub deposuna doğrudan kaydeder.
-    Sonraki çalıştırma bu yeni fiyatı okuyacaktır.
-    """
+    """Güncel fiyatı GitHub deposuna doğrudan kaydeder."""
     if not github_gecmis_aktif():
         log(
             "[GITHUB KAYIT HATASI] GITHUB_TOKEN veya "
@@ -284,7 +264,6 @@ def github_fiyat_yaz(dosya_yolu, fiyat):
     repo_yolu = github_repo_yolu(dosya_yolu)
 
     try:
-        # Güncel dosya SHA değerini al.
         mevcut = session.get(
             url,
             headers=github_headers(),
@@ -293,10 +272,8 @@ def github_fiyat_yaz(dosya_yolu, fiyat):
         )
 
         sha = None
-
         if mevcut.status_code == 200:
             sha = mevcut.json().get("sha")
-
         elif mevcut.status_code != 404:
             log(
                 f"[GITHUB KAYIT HATASI] SHA alınamadı: "
@@ -306,14 +283,13 @@ def github_fiyat_yaz(dosya_yolu, fiyat):
             return False
 
         payload = {
-            "message": f"Son altın satış fiyatı güncellendi: {repo_yolu}",
+            "message": f"Son Solis satış fiyatı güncellendi: {repo_yolu}",
             "content": base64.b64encode(
                 str(fiyat).encode("utf-8")
             ).decode("ascii"),
             "branch": GITHUB_BRANCH,
         }
 
-        # Dosya varsa mevcut SHA gereklidir.
         if sha:
             payload["sha"] = sha
 
@@ -351,23 +327,17 @@ def yerel_fiyat_oku(dosya_yolu):
     try:
         with open(dosya_yolu, "r", encoding="utf-8") as dosya:
             return to_float(dosya.read().strip())
-
     except OSError as e:
         log(f"[GEÇMİŞ HATASI] Yerel fiyat okunamadı: {e}")
         return None
 
 
 def onceki_fiyat_oku(dosya_yolu):
-    """
-    Öncelikle GitHub'daki son fiyatı okur.
-    GitHub erişilemezse yerel dosyayı yedek olarak kullanır.
-    """
+    """Öncelikle GitHub'daki son fiyatı okur; erişilemezse yerel yedeği kullanır."""
     if github_gecmis_aktif():
         fiyat, basarili = github_fiyat_oku(dosya_yolu)
-
         if fiyat is not None:
             return fiyat
-
         if not basarili:
             log(
                 "[GEÇMİŞ UYARISI] GitHub'dan okunamadı; "
@@ -378,10 +348,7 @@ def onceki_fiyat_oku(dosya_yolu):
 
 
 def fiyat_kaydet(dosya_yolu, satis_str):
-    """
-    Geçerli son satış fiyatını yerel dosyaya ve GitHub'a kaydeder.
-    Geçersiz fiyat, önceki geçerli kaydı silmez.
-    """
+    """Geçerli son satış fiyatını yerel dosyaya ve GitHub'a kaydeder."""
     fiyat = to_float(satis_str)
 
     if fiyat is None:
@@ -391,27 +358,20 @@ def fiyat_kaydet(dosya_yolu, satis_str):
         )
         return
 
-    # Yerel kopya.
     try:
         with open(dosya_yolu, "w", encoding="utf-8") as dosya:
             dosya.write(str(fiyat))
-
-        log(
-            f"[GEÇMİŞ] Yerel son fiyat kaydedildi: "
-            f"{tr_format(fiyat)} TL"
-        )
-
+        log(f"[GEÇMİŞ] Yerel son fiyat kaydedildi: {tr_format(fiyat)} TL")
     except OSError as e:
         log(f"[GEÇMİŞ HATASI] Yerel dosyaya yazılamadı: {e}")
 
-    # Kalıcı ve asıl kayıt.
     if github_gecmis_aktif():
         github_fiyat_yaz(dosya_yolu, fiyat)
 
 
 # ----------------- FİYAT KARŞILAŞTIRMA -----------------
 
-def degisim_oku(guncel_satis_str, dosya_yolu, kaynak=""):
+def degisim_oku(guncel_satis_str, dosya_yolu, kaynak="Solis Döviz"):
     """Yalnızca güncel ve önceki SATIŞ fiyatını karşılaştırır."""
     guncel = to_float(guncel_satis_str)
 
@@ -432,14 +392,12 @@ def degisim_oku(guncel_satis_str, dosya_yolu, kaynak=""):
         return ""
 
     fark = round(guncel - onceki, 2)
-
     fark_sayi = (
         f"{abs(fark):,.2f}"
         .replace(",", "X")
         .replace(".", ",")
         .replace("X", ".")
     )
-
     fark_log = f"-{fark_sayi}" if fark < 0 else f"+{fark_sayi}"
 
     log(
@@ -451,7 +409,6 @@ def degisim_oku(guncel_satis_str, dosya_yolu, kaynak=""):
 
     if fark > 0.05:
         return f" 🔺 (+{tr_format(fark)} TL)"
-
     if fark < -0.05:
         return f" 🔻 (-{tr_format(abs(fark))} TL)"
 
@@ -482,85 +439,11 @@ def fiyat_satiri_tg(etiket, deger, degisim=""):
     )
 
 
-# ----------------- HAREM ALTIN VERİSİ -----------------
-
-def harem_fiyatlari():
-    log("[1/2] Harem Altın verisi çekiliyor...")
-
-    headers = {
-        "User-Agent": USER_AGENT,
-        "X-Requested-With": "XMLHttpRequest",
-        "Referer": "https://www.haremaltin.com/",
-        "Origin": "https://www.haremaltin.com",
-    }
-
-    simdi = datetime.now(TURKIYE_SAATI)
-
-    form = {
-        "tarih1": (simdi - timedelta(days=2)).strftime("%Y-%m-%d"),
-        "tarih2": simdi.strftime("%Y-%m-%d"),
-        "miktar": "100",
-        "kod": "KULCEALTIN",
-        "gun_sonu": "0",
-    }
-
-    try:
-        r = session.post(
-            "https://www.haremaltin.com/ajax/kur_degisim",
-            data=form,
-            headers=headers,
-            timeout=5,
-        )
-
-        if r.status_code == 200:
-            kayitlar = r.json().get("data", {}).get("data", [])
-
-            if kayitlar:
-                son = kayitlar[-1]
-                alis = tr_format(son.get("alis"))
-                satis = tr_format(son.get("satis"))
-
-                if alis and satis:
-                    log(
-                        f"[OK] Harem: Alış={alis}, Satış={satis}"
-                    )
-                    return {"alis": alis, "satis": satis}
-
-    except Exception as e:
-        log(f"[UYARI] Harem kur_degisim hatası: {e}")
-
-    try:
-        r = session.post(
-            "https://www.haremaltin.com/dashboard/ajax/doviz",
-            headers=headers,
-            timeout=5,
-        )
-
-        if r.status_code == 200:
-            kulce = r.json().get("data", {}).get("KULCEALTIN", {})
-            alis = tr_format(kulce.get("alis"))
-            satis = tr_format(kulce.get("satis"))
-
-            if alis and satis:
-                log(
-                    f"[OK] Harem dashboard: "
-                    f"Alış={alis}, Satış={satis}"
-                )
-                return {"alis": alis, "satis": satis}
-
-    except Exception as e:
-        log(f"[UYARI] Harem dashboard hatası: {e}")
-
-    return {"alis": YOK, "satis": YOK}
-
-
 # ----------------- SOLİS DÖVİZ VERİSİ -----------------
 
 def solis_fiyatlari():
-    log("[2/2] Solis Döviz verisi çekiliyor...")
-
+    log("[1/1] Solis Döviz verisi çekiliyor...")
     data = {"alis": YOK, "satis": YOK}
-    browser = None
 
     try:
         with sync_playwright() as p:
@@ -599,22 +482,16 @@ def solis_fiyatlari():
                 if alis_el.count() > 0
                 else ""
             )
-
             satis_txt = (
                 satis_el.inner_text().strip()
                 if satis_el.count() > 0
                 else ""
             )
 
-            if (
-                not gecerli(alis_txt)
-                or (to_float(alis_txt) or 0) < 500
-            ):
+            if not gecerli(alis_txt) or (to_float(alis_txt) or 0) < 500:
                 row = page.locator("tr:has-text('24 Ayar')").first
-
                 if row.count() > 0:
                     tds = row.locator("td")
-
                     if tds.count() >= 3:
                         alis_txt = tds.nth(1).inner_text().strip()
                         satis_txt = tds.nth(2).inner_text().strip()
@@ -630,23 +507,14 @@ def solis_fiyatlari():
             ):
                 data["alis"] = tr_format(val_alis)
                 data["satis"] = tr_format(val_satis)
-
                 log(
                     f"[OK] Solis 24 Ayar: "
                     f"Alış={data['alis']}, Satış={data['satis']}"
                 )
-
                 return data
 
     except Exception as e:
         log(f"[UYARI] Solis fiyat çekme hatası: {e}")
-
-    finally:
-        if browser is not None:
-            try:
-                browser.close()
-            except Exception:
-                pass
 
     return data
 
@@ -660,7 +528,6 @@ def telegram_gonder(metin):
 
     try:
         url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-
         res = session.post(
             url,
             json={
@@ -688,7 +555,7 @@ def telegram_gonder(metin):
 
 # ----------------- ALIŞ/SATIŞ SIRASINI DÜZELT -----------------
 
-def sirayi_duzelt(veri, kaynak):
+def sirayi_duzelt(veri, kaynak="Solis"):
     alis = to_float(veri["alis"])
     satis = to_float(veri["satis"])
 
@@ -697,7 +564,6 @@ def sirayi_duzelt(veri, kaynak):
             f"[DÜZELTME] {kaynak}: Alış/satış ters tespit edildi; "
             "değerler yer değiştiriliyor."
         )
-
         veri["alis"], veri["satis"] = veri["satis"], veri["alis"]
 
     return veri
@@ -705,23 +571,14 @@ def sirayi_duzelt(veri, kaynak):
 
 # ----------------- BİLDİRİM HAZIRLA -----------------
 
-def bildirimleri_gonder(harem, solis):
+def bildirimleri_gonder(solis):
     log("Bildirimler hazırlanıyor...")
 
-    harem = sirayi_duzelt(harem, "Harem")
     solis = sirayi_duzelt(solis, "Solis")
 
     simdi = datetime.now(TURKIYE_SAATI)
     zaman = simdi.strftime("%d.%m.%Y %H:%M")
     sira = sira_bilgisi(simdi)
-
-    # Önce GitHub'daki son kayıt okunup karşılaştırılır.
-    # Yeni fiyatlar, karşılaştırma tamamlandıktan sonra kaydedilir.
-    d_harem = degisim_oku(
-        harem["satis"],
-        FIYAT_DOSYASI_HAREM,
-        "Harem Altın",
-    )
 
     d_solis = degisim_oku(
         solis["satis"],
@@ -731,9 +588,6 @@ def bildirimleri_gonder(harem, solis):
 
     mesaj_tg = (
         "🔔 <b>CANLI ALTIN FİYATLARI</b>\n\n"
-        "🏛 <b>Harem Altın (Külçe Gram):</b>\n"
-        f"{fiyat_satiri_tg('Satış', harem['satis'], d_harem)}"
-        f"{fiyat_satiri_tg('Alış', harem['alis'])}\n"
         "🪙 <b>Solis Döviz (24 Ayar):</b>\n"
         f"{fiyat_satiri_tg('Satış', solis['satis'], d_solis)}"
         f"{fiyat_satiri_tg('Alış', solis['alis'])}\n"
@@ -746,7 +600,6 @@ def bildirimleri_gonder(harem, solis):
 
     telegram_gonder(mesaj_tg)
 
-    # Gerçek IBAN tanımlanmışsa ayrıca Telegram'a gönder.
     iban = IBAN_LISTESI.get(sira["bu_ay_kisi"], "").strip()
 
     if iban and iban != "TR...":
@@ -757,16 +610,12 @@ def bildirimleri_gonder(harem, solis):
             "IBAN Telegram üzerinden gönderildi."
         )
 
-    # Son geçerli SATIŞ fiyatları bir sonraki çalıştırma için kaydedilir.
-    fiyat_kaydet(FIYAT_DOSYASI_HAREM, harem["satis"])
     fiyat_kaydet(FIYAT_DOSYASI_SOLIS, solis["satis"])
-
     log("[TAMAMLANDI]")
 
 
 # ----------------- ÇALIŞTIR -----------------
 
 if __name__ == "__main__":
-    harem = harem_fiyatlari()
     solis = solis_fiyatlari()
-    bildirimleri_gonder(harem, solis)
+    bildirimleri_gonder(solis)
